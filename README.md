@@ -125,52 +125,113 @@ Haversine distance is the straight-line great-circle distance between consecutiv
 
 ## 4. Technology Stack
 
-| Layer | Technology | Responsibility |
-|---|---|---|
-| Frontend framework | Next.js App Router | Pages, routing and server-side API handlers |
-| UI library | React | Interactive interface components |
-| Language | TypeScript | Typed application logic |
-| Styling | Tailwind CSS | Application styling |
-| Relational database | PostgreSQL 16 | Structured relational data |
-| Geospatial extension | PostGIS | Geographic types and spatial queries |
-| Vector extension | pgvector | Vector column and index infrastructure |
-| NoSQL database | MongoDB 8 | GPS trace documents |
-| MongoDB driver | Official MongoDB Node.js driver | MongoDB access |
-| Maps | Leaflet, React Leaflet, OpenStreetMap | Geographic visualisation |
-| Charts | Recharts | Analytics visualisation |
-| Validation | Zod and MongoDB `$jsonSchema` | API and database-level validation |
-| Authentication | bcryptjs, signed HttpOnly cookies | Password hashing and sessions |
-| Testing | Vitest | Unit, service and API tests |
-| Local services | Docker Compose | PostgreSQL and MongoDB containers |
-| Version control | Git and GitHub | Source control and collaboration |
+| Layer | Technology | Version | Responsibility |
+|---|---|---|---|
+| Frontend framework | Next.js (App Router) | 16.4.2 | Server Components, dynamic client rendering, and polyglot API Route Handlers |
+| UI library | React | 19.3.0 | Modern concurrent UI architecture and stateful interface components |
+| Language | TypeScript | 5.x | End-to-end type safety across relational, document, and geospatial models |
+| Styling | Tailwind CSS | 4.x | High-performance atomic styling via `@tailwindcss/postcss` & Turbopack |
+| Relational database | PostgreSQL / PostGIS | 16.x / 3.4 | 3NF relational modeling, spatial geography (`Point, 4326`), GiST spatial indexing, triggers & views |
+| Cloud Database Platform | Supabase | Managed PostgreSQL | Cloud-native PostgreSQL hosting, PostGIS/pgvector extensions, connection pooling & SSL support |
+| Vector database extension | pgvector | 0.8+ | 384-dimensional dense vector embeddings for semantic review retrieval |
+| NoSQL database | MongoDB | 8.x (Driver 7.7) | Unstructured/semi-structured GPS telemetry documents, `$jsonSchema` BSON validation, 2dsphere indexes |
+| Interactive mapping | Leaflet & React Leaflet | 1.9.4 / 5.0.0 | Dynamic map rendering, OpenStreetMap tile layers, GPS trajectory polyline drawing |
+| Data visualisation | Recharts | 3.10.1 | Responsive analytics charts (daily volume, device distribution, speed/distance curves) |
+| Runtime validation | Zod & BSON Schema | 4.6.7 | Strict schema validation at HTTP gateway and MongoDB collection boundaries |
+| Authentication | bcryptjs & Session Cookies | 3.0.3 | Salted password hashing, revocable server-side sessions, HttpOnly signed cookies |
+| Unit & Integration tests | Vitest | 5.0.5 | High-speed testing of spatial algorithms, validations, and database services |
+| Containerization | Docker Compose | 3.8 | Local reproducible multi-container orchestration (PostGIS, pgvector, MongoDB) |
 
 ---
 
-## 5. Database Design
+## 5. Database Design & Schemas
 
-### 5.1 Relational entities
+Meridian adopts a **polyglot persistence architecture** that cleanly divides transactional, relational entities (points of interest, reviews, opening schedules, authentication) from continuous, high-volume time-series telemetry (GPS trajectories and sensor readings).
 
-The PostgreSQL schema includes the following main entities:
+### 5.1 Conceptual ER Diagram (Chen Notation)
 
-| Table | Purpose |
-|---|---|
-| `users` | User accounts, password hashes and roles |
-| `categories` | Place categories and parent-child hierarchy |
-| `places` | Place details and PostGIS geographic location |
-| `place_categories` | Many-to-many relationship between places and categories |
-| `place_hours_profiles` | Optional opening-hours profile for a place |
-| `place_weekly_hours` | Weekly opening and closing intervals |
-| `reviews` | Place reviews, ratings and moderation state |
-| `review_embeddings` | Optional vector representation associated with a review |
-| `check_ins` | User check-ins at places |
-| `audit_logs` | Administrative and resource-change audit events |
-| `auth_sessions` | Revocable, expiring authentication sessions (created by migration 002) |
+The conceptual data model is constructed using classic Chen notation, explicitly documenting entity sets, weak entities, attributes, primary keys, multivalued attributes, and relationship cardinalities (1:1, 1:N, M:N), as well as the polyglot NoSQL boundary.
 
-The relational ER diagram is maintained in [`docs/er-diagram.mmd`](./docs/er-diagram.mmd). The data dictionary is in [`docs/data-dictionary.md`](./docs/data-dictionary.md).
+![Meridian Conceptual ER Diagram (Chen Notation)](./docs/diagrams/chen_er_diagram.png)
 
-### 5.2 MongoDB document model
+> **Interactive Viewer:** An interactive visual viewer for zooming, inspecting, and exporting both diagrams is available at [`docs/diagrams/index.html`](./docs/diagrams/index.html) or served locally at `/diagrams/index.html`.
 
-The `gps_traces` collection stores a trace document with fields such as `userId`, `deviceId`, `points`, `batteryLevel`, `metadata`, `createdAt` and `updatedAt`. The `points` array embeds the chronological GPS readings for that trace.
+#### Conceptual Model Architecture:
+- **`User` (1) — Creates — (N) `Place`**: Users can register and author new points of interest.
+- **`Place` (M) — ClassifiedIn — (N) `Category`**: Many-to-many relationship bridged by junction entity `place_categories`.
+- **`Place` (1) — HasSchedule — (N) `PlaceWeeklyHours`**: 1:N relationship mapping daily opening and closing intervals.
+- **`Place` (1) — Receives — (N) `Review` & `User` (1) — Writes — (N) `Review`**: Double 1:N relationship linking reviews to both authors and places.
+- **`Review` (1) — HasVector — (1) `ReviewEmbedding`**: 1:1 weak entity relationship linking textual feedback to 384-dimensional dense vector representations (`pgvector`).
+- **`User` (1) — Logs — (N) `CheckIn` & `CheckIn` (N) — VisitedAt — (1) `Place`**: Relational tracking of user visits to places.
+- **`CheckIn` (1) - - - Generates - - - (N) `GPSTrace (NoSQL)`**: Polyglot boundary reference connecting relational user check-ins to rich telemetry documents in MongoDB.
+
+---
+
+### 5.2 Relational Schema in Third Normal Form (3NF)
+
+To ensure mathematical data integrity and eliminate insertion, update, and deletion anomalies, the relational schema in PostgreSQL is fully decomposed into **Third Normal Form (3NF)**.
+
+![Meridian Relational Schema 3NF](./docs/diagrams/relational_schema_3nf.png)
+
+#### 3NF Normalization & Integrity Guarantees:
+1. **First Normal Form (1NF)**: All attributes contain atomic, indivisible values. Multivalued schedule intervals are decoupled into `place_weekly_hours`.
+2. **Second Normal Form (2NF)**: Every non-prime attribute is fully functionally dependent on the entire primary key. In composite-key tables like `place_categories(place_id, category_id)` and `place_weekly_hours(place_id, iso_weekday, period_no)`, there are zero partial key dependencies.
+3. **Third Normal Form (3NF)**: Zero transitive dependencies ($X \to Y \to Z$). Non-key attributes depend solely on candidate keys ($X \to A$ where $X$ is a superkey). Red arrows in the diagram illustrate strict Functional Dependencies (FDs) from primary keys to non-prime attributes.
+4. **Referential Integrity**: Solid black arrows denote Foreign Key (FK) constraints with explicit cascade and restrict policies.
+5. **Polyglot Coupling**: The dashed blue arrow illustrates the loose polyglot reference where `GPS_TRACES.userId` maps back to `USERS.user_id` across the database boundary.
+
+---
+
+### 5.3 Relational Tables & Entities
+
+The PostgreSQL / Supabase relational schema comprises:
+
+| Table | Primary Key | Key Attributes / Foreign Keys | Normalization & Integrity Details |
+|---|---|---|---|
+| `users` | `user_id` (UUID) | `email`, `display_name`, `password_hash`, `role`, `is_active` | Case-insensitive unique email index, role check constraints (`user`, `admin`). |
+| `auth_sessions` | `session_id` (UUID) | `user_id` (FK $\to$ `users`), `expires_at`, `revoked_at` | Revocable session state, index on `(user_id, expires_at)`. |
+| `categories` | `category_id` (UUID) | `name`, `slug`, `description`, `parent_category_id` (Self FK) | Self-referential hierarchy with cycle-prevention constraint (`parent_category_id <> category_id`). |
+| `places` | `place_id` (UUID) | `name`, `description`, `location` (Point, 4326), `time_zone`, `created_by_user_id` (FK) | PostGIS spatial `geography(Point, 4326)` column with GiST R-Tree spatial indexing. |
+| `place_categories` | `(place_id, category_id)` | Composite PK referencing `places` and `categories` | All-key junction table enforcing 2NF/3NF many-to-many relationship. |
+| `place_hours_profiles` | `place_id` (FK/PK) | `verified_at`, `updated_at` | 1:1 extension table isolating business verification metadata. |
+| `place_weekly_hours` | `(place_id, iso_weekday, period_no)` | `is_closed`, `opens_at`, `closes_at` | Multi-period daily schedule with check constraints (`iso_weekday BETWEEN 1 AND 7`). |
+| `reviews` | `review_id` (UUID) | `place_id` (FK), `author_user_id` (FK), `rating`, `body`, `status` | Rating check (`1 <= rating <= 5`), status moderation enum, GIN full-text index. |
+| `review_embeddings` | `review_id` (FK/PK) | `embedding` (vector 384), `model_name`, `model_revision` | 1:1 weak entity storing dense semantic embeddings via `pgvector`. |
+| `check_ins` | `check_in_id` (UUID) | `user_id` (FK $\to$ `users`), `place_id` (FK $\to$ `places`), `checked_at` | Point-in-time presence record linking users to physical coordinates. |
+| `audit_logs` | `audit_id` (UUID) | `action`, `resource_type`, `resource_id`, `actor_user_id`, `created_at` | Transactional audit log populated via database triggers on sensitive mutations. |
+
+The detailed data dictionary is maintained in [`docs/data-dictionary.md`](./docs/data-dictionary.md).
+
+---
+
+### 5.4 MongoDB Document Model
+
+While PostgreSQL governs rigid relational data, MongoDB is dedicated to high-frequency, continuous GPS telemetry. Trajectory points arrive as high-volume streams with varying sensor fields (battery percentage, device identifiers, accuracy, altitude, heading, and speed).
+
+The `gps_traces` collection leverages an embedded document pattern:
+```typescript
+{
+  _id: ObjectId("..."),
+  userId: "uuid-string-matching-postgres-user-id", // Polyglot foreign reference
+  deviceId: "tracker-bengaluru-04",
+  points: [
+    {
+      latitude: 12.9716,
+      longitude: 77.5946,
+      timestamp: ISODate("2026-11-20T10:00:00Z"),
+      altitude: 920.5,
+      speed: 12.4,
+      accuracy: 4.2,
+      heading: 180.0
+    },
+    ...
+  ],
+  batteryLevel: 88,
+  metadata: { vehicleType: "EV-Scooter", mode: "delivery" },
+  createdAt: ISODate("2026-11-20T10:00:00Z"),
+  updatedAt: ISODate("2026-11-20T10:15:00Z")
+}
+```
 
 MongoDB validation and index setup are implemented in [`src/lib/mongodb.ts`](./src/lib/mongodb.ts). The TypeScript data model is in [`src/types/gps.ts`](./src/types/gps.ts).
 
@@ -388,7 +449,11 @@ AUTH_SESSION_SECRET=REPLACE_WITH_AT_LEAST_32_RANDOM_BYTES
 
 Use a strong local password and a randomly generated session secret of at least 32 bytes. Do not commit `.env.local` or real credentials.
 
-### Step 4: Start both databases
+### Step 4: Start Databases
+
+You can run the databases either **locally via Docker** or using **Supabase Cloud**.
+
+#### Option A: Local Docker (Recommended for offline development)
 
 ```bash
 docker compose up -d
@@ -400,11 +465,7 @@ Check container status:
 docker compose ps
 ```
 
-The PostgreSQL image enables PostGIS and pgvector through `database/init/01-extensions.sql` on first initialization of its data volume.
-
-### Step 5: Apply PostgreSQL migrations and load relational demo data
-
-Run from the repository root:
+The PostgreSQL image enables PostGIS and pgvector through `database/init/01-extensions.sql` on first initialization. Then apply the migrations:
 
 ```bash
 docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U geointel_dev -d geointel < database/migrations/001_initial_schema.sql
@@ -412,9 +473,15 @@ docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U geointel_dev -d geoin
 docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U geointel_dev -d geointel < database/seeds/001_demo_data.sql
 ```
 
-If you changed `POSTGRES_USER` or `POSTGRES_DB`, use those configured values in the commands.
+#### Option B: Cloud PostgreSQL with Supabase (Dynamic Production / Cloud setup)
 
-### Step 6: Configure MongoDB and insert GPS demonstration data
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Open the **SQL Editor** in your Supabase project dashboard.
+3. Paste and run the consolidated migration script: [`database/supabase_setup.sql`](./database/supabase_setup.sql). This activates PostGIS + pgvector, provisions the 3NF schema, functions, triggers, and demo data in one atomic execution.
+4. Copy the URI connection string from **Project Settings > Database > Connection string (URI / Transaction pooler)** and set it as `DATABASE_URL` in `.env.local`. Meridian's connection pool in `src/lib/db.ts` automatically detects non-local hosts and enables SSL encryption with connection reuse.
+5. For MongoDB, you can continue running MongoDB via local Docker (`docker compose up -d mongodb`) or point `MONGODB_URI` to MongoDB Atlas.
+
+### Step 5: Configure MongoDB and insert GPS demonstration data
 
 ```bash
 npm run seed
@@ -422,13 +489,13 @@ npm run seed
 
 This script configures collection validation and indexes, then inserts synthetic Bengaluru GPS traces.
 
-### Step 7: Run tests
+### Step 6: Run tests
 
 ```bash
 npm test
 ```
 
-### Step 8: Start the application
+### Step 7: Start the application
 
 ```bash
 npm run dev
@@ -447,6 +514,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | Login | `http://localhost:3000/login` | Account login |
 | Register | `http://localhost:3000/register` | Account registration |
 | DBMS concepts | `http://localhost:3000/dbms-concepts` | DBMS and viva reference |
+| Database Diagrams | `http://localhost:3000/diagrams/index.html` | High-res ER & 3NF schema viewer |
 
 ### Production build check
 
@@ -470,19 +538,21 @@ The Vitest suite contains tests for:
 
 PostgreSQL verification queries are maintained separately in `database/tests/verify.sql`. Follow `database/tests/README.md` for execution instructions.
 
-Run the tests in an environment where the required database services and environment variables are configured. Do not report a test suite as passing unless it has been executed successfully in that environment.
-
 ---
 
-## 10. Documentation
+## 10. Documentation & Visual Assets
 
+- [Conceptual ER Diagram (Chen Notation PNG)](./docs/diagrams/chen_er_diagram.png)
+- [Relational Schema 3NF Diagram (PNG)](./docs/diagrams/relational_schema_3nf.png)
+- [Interactive Visual Diagram Viewer (HTML)](./docs/diagrams/index.html)
+- [Technical Architecture Report](./docs/MERIDIAN_SYSTEM_REPORT.md)
 - [Setup guide](./docs/SETUP.md)
 - [Architecture and design rationale](./docs/architecture.md)
 - [API specification](./docs/API.md)
 - [Spatial API](./docs/spatial-api.md)
 - [Database concepts and viva guide](./docs/DBMS_CONCEPTS.md)
 - [Data dictionary](./docs/data-dictionary.md)
-- [ER diagram](./docs/er-diagram.mmd)
+- [Supabase Setup Script](./database/supabase_setup.sql)
 - [Authentication design](./docs/authentication.md)
 - [Integration guide](./docs/integration.md)
 - [Integration contracts](./docs/integration-contracts.md)

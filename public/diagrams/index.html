@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -14,7 +15,13 @@
       --text: #f8fafc;
       --muted: #94a3b8;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
     body {
       background: var(--bg);
       color: var(--text);
@@ -23,6 +30,7 @@
       display: flex;
       flex-direction: column;
     }
+
     header {
       background: rgba(15, 23, 42, 0.9);
       backdrop-filter: blur(12px);
@@ -35,6 +43,7 @@
       top: 0;
       z-index: 100;
     }
+
     .brand-title {
       font-size: 18px;
       font-weight: 800;
@@ -43,6 +52,7 @@
       align-items: center;
       gap: 10px;
     }
+
     .brand-badge {
       font-size: 11px;
       font-weight: 700;
@@ -54,15 +64,18 @@
       text-transform: uppercase;
       letter-spacing: 0.05em;
     }
+
     .authors-info {
       font-size: 12px;
       color: var(--muted);
       text-align: right;
       line-height: 1.4;
     }
+
     .authors-info strong {
       color: #e2e8f0;
     }
+
     .nav-tabs {
       display: flex;
       gap: 12px;
@@ -70,6 +83,7 @@
       background: #0b1120;
       border-bottom: 1px solid var(--border);
     }
+
     .tab-btn {
       background: #111827;
       border: 1px solid var(--border);
@@ -84,20 +98,24 @@
       gap: 8px;
       transition: all 0.2s;
     }
+
     .tab-btn:hover {
       background: #1e293b;
       color: #fff;
     }
+
     .tab-btn.active {
       background: rgba(6, 182, 212, 0.15);
       border-color: var(--accent);
       color: var(--accent);
     }
+
     .action-group {
       margin-left: auto;
       display: flex;
       gap: 10px;
     }
+
     .action-btn {
       background: #1e293b;
       border: 1px solid #334155;
@@ -112,9 +130,11 @@
       align-items: center;
       gap: 6px;
     }
+
     .action-btn:hover {
       background: #334155;
     }
+
     main {
       flex: 1;
       padding: 24px;
@@ -123,6 +143,7 @@
       align-items: center;
       overflow-x: auto;
     }
+
     .diagram-viewport {
       width: 100%;
       max-width: 1720px;
@@ -133,18 +154,23 @@
       border: 1px solid #334155;
       position: relative;
     }
-    .diagram-viewport img, .diagram-viewport svg {
+
+    .diagram-viewport img,
+    .diagram-viewport svg {
       width: 100%;
       height: auto;
       display: block;
     }
+
     .diagram-panel {
       display: none;
       width: 100%;
     }
+
     .diagram-panel.active {
       display: block;
     }
+
     footer {
       padding: 16px 32px;
       text-align: center;
@@ -154,6 +180,7 @@
     }
   </style>
 </head>
+
 <body>
   <header>
     <div>
@@ -180,7 +207,15 @@
     </button>
 
     <div class="action-group">
-      <a class="action-btn" id="download-svg" href="relational_schema_3nf.svg" download="Meridian_Relational_Schema_3NF.svg">
+      <a class="action-btn" href="../Meridian_Geospatial_Platform_Technical_Report.pdf" target="_blank" style="background:#0f766e; border-color:#0f766e; color:#ffffff;">
+        📄 View PDF Report
+      </a>
+      <a class="action-btn" id="download-png" href="relational_schema_3nf.png"
+        download="Meridian_Relational_Schema_3NF.png">
+        ⬇ Download PNG
+      </a>
+      <a class="action-btn" id="download-svg" href="relational_schema_3nf.svg"
+        download="Meridian_Relational_Schema_3NF.svg">
         ⬇ Download SVG
       </a>
       <button class="action-btn" onclick="window.print()">
@@ -192,16 +227,17 @@
   <main>
     <div class="diagram-viewport">
       <div id="panel-relational" class="diagram-panel active">
-        <object type="image/svg+xml" data="relational_schema_3nf.svg" style="width:100%; height:auto;"></object>
+        <img src="relational_schema_3nf.png" alt="Meridian Relational Schema 3NF" style="width:100%; height:auto;" />
       </div>
       <div id="panel-chen" class="diagram-panel">
-        <object type="image/svg+xml" data="chen_er_diagram.svg" style="width:100%; height:auto;"></object>
+        <img src="chen_er_diagram.png" alt="Meridian Conceptual ER Diagram" style="width:100%; height:auto;" />
       </div>
     </div>
   </main>
 
   <footer>
-    Meridian: Geospatial Intelligence Platform · Relational (PostgreSQL) + Spatial (PostGIS) + Vector (pgvector) + NoSQL (MongoDB) · 3NF Certified
+    Meridian: Geospatial Intelligence Platform · Relational (PostgreSQL) + Spatial (PostGIS) + Vector (pgvector) + NoSQL
+    (MongoDB) · 3NF Certified
   </footer>
 
   <script>
@@ -212,15 +248,20 @@
       if (tabId === 'relational') {
         document.querySelectorAll('.tab-btn')[0].classList.add('active');
         document.getElementById('panel-relational').classList.add('active');
+        document.getElementById('download-png').href = 'relational_schema_3nf.png';
+        document.getElementById('download-png').setAttribute('download', 'Meridian_Relational_Schema_3NF.png');
         document.getElementById('download-svg').href = 'relational_schema_3nf.svg';
         document.getElementById('download-svg').setAttribute('download', 'Meridian_Relational_Schema_3NF.svg');
       } else {
         document.querySelectorAll('.tab-btn')[1].classList.add('active');
         document.getElementById('panel-chen').classList.add('active');
+        document.getElementById('download-png').href = 'chen_er_diagram.png';
+        document.getElementById('download-png').setAttribute('download', 'Meridian_Chen_ER_Diagram.png');
         document.getElementById('download-svg').href = 'chen_er_diagram.svg';
         document.getElementById('download-svg').setAttribute('download', 'Meridian_Chen_ER_Diagram.svg');
       }
     }
   </script>
 </body>
+
 </html>
